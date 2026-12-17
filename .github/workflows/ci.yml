@@ -1,0 +1,46 @@
+name: CI
+
+# Every Python the package claims. Its floor is Pipecat's: pipecat-ai requires
+# 3.11, so a lower floor could never resolve.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # The SDK from its main branch rather than from PyPI: the two move
+      # together, and a release of one the other has not seen is exactly what
+      # this is meant to catch.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: accelvoice/accelvoice-python
+          path: .sdk
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install --upgrade pip build twine
+      - run: pip install ./.sdk .
+      - name: Tests
+        run: PYTHONPATH=src python -m unittest discover -s tests -v
+      - name: Build and check the distribution
+        run: |
+          python -m build
+          twine check dist/*
+      - name: Import the built wheel, not the source tree
+        run: |
+          python -m venv /tmp/fresh
+          /tmp/fresh/bin/pip install ./.sdk dist/*.whl
+          /tmp/fresh/bin/python -c "import pipecat_accelvoice; print(pipecat_accelvoice.__all__)"

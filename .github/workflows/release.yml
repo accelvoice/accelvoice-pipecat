@@ -1,0 +1,51 @@
+name: Release
+
+# Pushing a tag vX.Y.Z builds the package and waits for approval on the
+# `pypi` environment before uploading it. The upload uses PyPI trusted
+# publishing: PyPI accepts it only from this repository, this file and that
+# environment, so there is no token to steal and nothing a fork can trigger.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: pip install --upgrade pip build twine && pip install .
+      - name: The tag names the version being released
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, pyproject says $version"; exit 1; }
+      - name: Tests
+        run: PYTHONPATH=src python -m unittest discover -s tests -v
+      - name: Build
+        run: |
+          python -m build
+          twine check dist/*
+          python -m zipfile -l dist/*.whl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1

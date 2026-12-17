@@ -1,0 +1,163 @@
+---
+title: "Accelvoice"
+description: "Speech-to-text with semantic end of turn and early decisions, using Accel1"
+---
+
+<Note>
+  This is a community-maintained service. It is maintained by Accelvoice, not
+  by the Pipecat team. Source: [accelvoice/accelvoice-pipecat](https://github.com/accelvoice/accelvoice-pipecat).
+</Note>
+
+## Overview
+
+`AccelvoiceSTTService` streams the caller's audio to Accel1 and returns the
+transcript like any STT service. It also answers questions you write about
+what the caller is saying, scored several times a second while the caller is still
+talking, and it closes the turn on Accel1's semantic end of turn instead of a
+silence timer.
+
+Two optional processors act on those answers:
+
+- `DecisionGate` turns the running scores into a commitment once an answer
+  has cleared a bar and held there.
+- `EarlyContext` runs a read-only lookup for that commitment and writes the
+  result into the LLM's instruction, so the reply is ready when the turn ends.
+
+<CardGroup cols={2}>
+  <Card title="Accelvoice API docs" icon="book" href="https://accelvoice.io/docs">
+    Sessions, questions and events
+  </Card>
+  <Card title="Example" icon="code" href="https://github.com/accelvoice/accelvoice-pipecat/tree/main/examples">
+    A recording through the full pipeline
+  </Card>
+</CardGroup>
+
+## Installation
+
+```bash
+uv add pipecat-accelvoice
+```
+
+## Prerequisites
+
+1. Create an account at [console.accelvoice.io](https://console.accelvoice.io).
+2. Create an API key.
+3. Set it in the environment:
+
+```bash
+export ACCELVOICE_API_KEY=...
+```
+
+## Configuration
+
+### AccelvoiceSTTService
+
+<ParamField path="questions" type="list[dict]" required>
+  Your questions, each with an `id`, the `question` text and its `options`
+  (`id`, `text`). Up to 10 on one session, 2 to 26 options each.
+</ParamField>
+
+<ParamField path="api_key" type="str" default="None">
+  Read from `ACCELVOICE_API_KEY` when not given.
+</ParamField>
+
+<ParamField path="base_url" type="str" default="None">
+  Another deployment of the API.
+</ParamField>
+
+### Settings
+
+Update at runtime with `STTUpdateSettingsFrame`.
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `questions` | `list[dict]` | required | The questions, as above. |
+| `eagerness` | `str` | `None` | How sure the API must be that the caller has finished before a pause closes the turn: `"high"` closes soonest and holds a pause up to 1.5 s, `"medium"` up to 2.5 s, `"low"` up to 4 s. `None` keeps the API's default, `"auto"`, which is `"medium"`. The bar each one sets is the `threshold` in `on_end_of_turn`: 0.5, 0.6 and 0.75. |
+| `updates_interval_ms` | `int` | `-1` | How often the scores are reported: 250 to 1000, or `-1` for each reading as soon as it is made. |
+| `reset_each_turn` | `bool` | `True` | Each turn's decision readings start with no memory of the audio before it. `False` lets a reading look back across turns. |
+| `interruption_ms` | `int` | `None` | How much sustained caller speech interrupts the bot, 160 to 480 in steps of 80. `None` keeps the API's default. |
+
+## Language support
+
+Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. Set `language` in the settings to one of them, or leave it unset and the caller's language is followed without being named.
+
+## Turn detection
+
+The service closes turns itself, from Accel1's end-of-turn prediction. You
+don't need a VAD, a smart-turn model or a silence timer in the pipeline.
+
+The service reports the bot's speech to the API from the
+`BotStartedSpeakingFrame` and `BotStoppedSpeakingFrame` the output transport
+already emits. The API uses that to decide when the caller is interrupting.
+
+## Questions
+
+A question is the whole specification. There is no tool name or schema
+behind it, so the wording is what moves the result.
+
+- Ask about what the caller said, not about what your system needs next.
+- Give options that don't overlap, and include one for "none of these".
+- One question can choose between tools or desks: one option each, plus none.
+
+## Usage
+
+```python
+from pipecat_accelvoice import AccelvoiceSTTService, DecisionGate, EarlyContext, Question
+
+QUESTIONS = [
+    Question(
+        id="account",
+        question="Is the caller asking about something on their own account?",
+        options=[{"id": "yes", "text": "yes"}, {"id": "no", "text": "no"}],
+        call=lambda option: ("account_record", {"account_id": caller.account_id}) if option == "yes" else None,
+    ),
+]
+
+stt = AccelvoiceSTTService(questions=[q.authored() for q in QUESTIONS])
+gate = DecisionGate(QUESTIONS, bar=0.6, dwell_ms=250)
+early = EarlyContext(tools={"account_record": crm.account_record}, instruction=instruction)
+
+pipeline = Pipeline([
+    transport.input(),
+    stt,
+    gate,
+    early,
+    user_aggregator,
+    llm,
+    tts,
+    transport.output(),
+    assistant_aggregator,
+])
+```
+
+`instruction` builds the LLM's system instruction from what has been fetched
+so far (`{tool name: result}`). Give the LLM `instruction({})` to start from.
+
+Only start work that is safe to throw away: a later reading can change the
+answer, and the earlier lookup is then discarded. Reads are fine; payments,
+cancellations and messages are not.
+
+## Frames
+
+| Frame | Pushed by | Contains |
+| --- | --- | --- |
+| `InterimTranscriptionFrame`, `TranscriptionFrame` | `AccelvoiceSTTService` | The transcript, as from any STT service. |
+| `DecisionReadingFrame` | `AccelvoiceSTTService` | Every question's option scores, every update. |
+| `DecisionCommitFrame` | `DecisionGate` | One question's settled answer; sent again with `flip=True` if it changes. |
+
+## Event handlers
+
+| Event | On | Arguments |
+| --- | --- | --- |
+| `on_end_of_turn` | `AccelvoiceSTTService` | `status`, `probability`, `threshold`, `audio_ms` |
+| `on_tool_started` | `EarlyContext` | `call` |
+| `on_tool_finished` | `EarlyContext` | `call` |
+| `on_context_updated` | `EarlyContext` | `because`, `instruction` |
+| `on_lookup_waited` | `EarlyContext` | `ms`: how long the turn end waited for a lookup |
+
+## Notes
+
+- Audio is sent at 24 kHz mono PCM16, resampled from whatever the transport captures.
+- A dropped session is reopened once the caller stops speaking. A session that
+  won't stay up is reported as a permanent failure, so a `ServiceSwitcher` can
+  move to another service.

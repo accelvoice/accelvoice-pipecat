@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pipecat-accelvoice"
+version = "1.0.0"
+description = "Accelvoice for Pipecat: an STT service that also decides, and the processors that act on a decision before the turn ends"
+readme = "README.md"
+# PEP 639: an SPDX expression and the files, rather than the long-deprecated
+# license table plus a classifier saying the same thing a third time. The same
+# licence as the SDK this wraps.
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+# Pipecat itself requires 3.11, so there is no 3.10 to support: a floor below
+# its own could never resolve.
+requires-python = ">=3.11"
+authors = [{ name = "Accelvoice", email = "support@accelvoice.io" }]
+dependencies = [
+    "pipecat-ai>=1.17,<2",
+    "accelvoice>=1.0,<2",
+]
+keywords = ["pipecat", "accelvoice", "voice", "realtime", "speech", "stt", "early-decision"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://accelvoice.io"
+Documentation = "https://accelvoice.io/docs/pipecat"
+Repository = "https://github.com/accelvoice/accelvoice-pipecat"
+Issues = "https://github.com/accelvoice/accelvoice-pipecat/issues"
+Changelog = "https://github.com/accelvoice/accelvoice-pipecat/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pipecat_accelvoice = ["py.typed"]
