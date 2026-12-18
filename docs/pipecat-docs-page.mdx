@@ -158,6 +158,8 @@ cancellations and messages are not.
 ## Notes
 
 - Audio is sent at 24 kHz mono PCM16, resampled from whatever the transport captures.
-- A dropped session is reopened once the caller stops speaking. A session that
-  won't stay up is reported as a permanent failure, so a `ServiceSwitcher` can
-  move to another service.
+- A session that ran out of time or sat idle is replaced at once, with no error.
+  A dropped session, or one ended by a passing fault, is reopened once the
+  caller stops speaking. A spent quota, a refused key or account, and a session
+  that won't stay up are reported as permanent failures, so a `ServiceSwitcher`
+  can move to another service.

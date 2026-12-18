@@ -148,9 +148,13 @@ session that runs should say so rather than look as though it worked.
 The service reports the bot's own speech to the API as playback, taking it
 from the `BotStartedSpeakingFrame` / `BotStoppedSpeakingFrame` the output
 transport already emits, because that is what the API's interruption logic
-reads. A session that goes away is reopened once the caller stops speaking,
-and a session that will not stay up is reported as a permanent failure so a
-`ServiceSwitcher` can move off it.
+reads. When the API ends a session it says why, and the reason decides what
+follows. A session that ran out of time or heard nothing for too long is
+replaced at once, with no error: the call outlives it. One that hit a passing
+fault, or a connection that dropped, is reopened once the caller stops
+speaking, after a backoff. A refusal that will repeat — a spent quota, a key
+or account refused — and a session that will not stay up are reported as
+permanent failures, so a `ServiceSwitcher` can move off it.
 
 `DecisionGate(questions, bar=0.6, dwell_ms=250)` — two numbers because they are
 not worth the same: a higher bar makes a commitment a little more often

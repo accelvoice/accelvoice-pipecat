@@ -10,6 +10,8 @@ import asyncio
 import unittest
 import unittest.mock
 
+from accelvoice import APIError
+
 from pipecat_accelvoice.stt import AccelvoiceSTTService, session_config
 
 QUESTIONS = [{"id": "q", "question": "?", "options": [{"id": "yes", "text": "yes"}]}]
@@ -111,6 +113,63 @@ class ReconnectTest(unittest.IsolatedAsyncioTestCase):
         stt._request_reconnect = lambda: asyncio.sleep(0)
         await stt._handle_stream_ended("gone")
         self.assertIsNone(stt._receive_task)
+
+
+class SessionEndedTest(unittest.IsolatedAsyncioTestCase):
+    """The API ended the session and said why: the reason decides what follows.
+
+    A session that ran its course is replaced quietly, one that hit a passing
+    fault is retried after a backoff, and one the API will refuse again is
+    reported as permanent at once.
+    """
+
+    def setUp(self):
+        patch = unittest.mock.patch("pipecat_accelvoice.stt.exponential_backoff_time", return_value=0)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.stt = service()
+        self.stt._connected_at = None
+        self.errors, self.asked = [], []
+
+        async def push_error(**kwargs):
+            self.errors.append(kwargs)
+
+        async def request():
+            self.asked.append(1)
+
+        self.stt.push_error = push_error
+        self.stt._request_reconnect = request
+
+    def ended(self, code: str, close_code: int) -> APIError:
+        return APIError({"code": code, "message": "ended"}, close_code=close_code)
+
+    async def test_a_session_that_ran_its_course_is_replaced_without_an_error(self):
+        for code in ("input_idle_timeout", "session_duration_exceeded"):
+            await self.stt._handle_session_ended(self.ended(code, 4408))
+        self.assertEqual(len(self.asked), 2)
+        self.assertEqual(self.errors, [])
+        self.assertEqual(self.stt._failures.count, 0, "a natural end is not a failure")
+
+    async def test_its_error_event_is_not_reported_either(self):
+        await self.stt._on_event({"type": "error", "error": {"code": "input_idle_timeout", "message": "idle"}})
+        self.assertEqual(self.errors, [])
+
+    async def test_a_passing_fault_is_retried(self):
+        await self.stt._handle_session_ended(self.ended("lease_expired", 4403))
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.errors, [])
+
+    async def test_a_refusal_that_will_repeat_is_permanent_at_once(self):
+        """4403 also closes a lapsed lease; the code, not the close code, says which."""
+        await self.stt._handle_session_ended(self.ended("account_suspended", 4403))
+        self.assertEqual(self.asked, [])
+        self.assertTrue(self.errors[-1]["force_treat_as_permanent"])
+        self.assertIn("account_suspended", self.errors[-1]["error_msg"])
+
+    async def test_a_spent_quota_is_permanent_at_once(self):
+        await self.stt._handle_session_ended(self.ended("quota_exceeded", 4429))
+        self.assertEqual(self.asked, [])
+        self.assertTrue(self.errors[-1]["force_treat_as_permanent"])
 
 
 class FailedFeatureTest(unittest.IsolatedAsyncioTestCase):

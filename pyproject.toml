@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pipecat-accelvoice"
-version = "1.0.0"
+version = "1.1.0"
 description = "Accelvoice for Pipecat: an STT service that also decides, and the processors that act on a decision before the turn ends"
 readme = "README.md"
 # PEP 639: an SPDX expression and the files, rather than the long-deprecated
@@ -18,7 +18,7 @@ requires-python = ">=3.11"
 authors = [{ name = "Accelvoice", email = "support@accelvoice.io" }]
 dependencies = [
     "pipecat-ai>=1.17,<2",
-    "accelvoice>=1.0,<2",
+    "accelvoice>=1.1,<2",
 ]
 keywords = ["pipecat", "accelvoice", "voice", "realtime", "speech", "stt", "early-decision"]
 classifiers = [

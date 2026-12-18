@@ -25,7 +25,7 @@ from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from accelvoice import PCM_BYTES_PER_SECOND, PCM_SAMPLE_RATE, AccelvoiceClient
+from accelvoice import PCM_BYTES_PER_SECOND, PCM_SAMPLE_RATE, AccelvoiceClient, APIError
 from accelvoice.events import DecisionUpdated, EndOfTurnUpdated, RealtimeServerEvent
 from loguru import logger
 from pipecat.frames.frames import (
@@ -55,6 +55,22 @@ from .frames import DecisionReadingFrame
 
 # How long a pipeline that is ending waits for the session's receipt.
 RECEIPT_WAIT_S = 2.0
+
+# Why the API ended a session, by the error code it gave, and what a call that
+# is still going does about it. The code decides, not the close code: 4403
+# closes both a lapsed lease, which a new session fixes, and a suspended
+# account, which nothing here fixes.
+#
+# A session that ran out of time or heard nothing for too long is a session's
+# natural end. The call is not over, so a new one is opened at once, and
+# nobody is told an error happened.
+SESSION_ENDED = frozenset({"input_idle_timeout", "session_duration_exceeded", "session_closed"})
+# Something a later session may not hit: a new one is opened after a backoff,
+# and enough of these in a row give up.
+TRANSIENT = frozenset({"service_unavailable", "lease_expired", "capacity_exceeded", "concurrency_limit", "rate_limit"})
+# Anything else the API closed a session with — a quota spent, a key or
+# account refused — fails the same way on every attempt, so it is reported as
+# permanent at once rather than after the backoff has tried it N times.
 
 # The only input rate the realtime interface accepts, as the SDK states it.
 RATE = PCM_SAMPLE_RATE
@@ -373,6 +389,21 @@ class AccelvoiceSTTService(STTService):
         self._failed_features.clear()
         await self._connect()
 
+    async def _handle_session_ended(self, ended: APIError):
+        """The API ended the session and said why: act on the reason it gave."""
+        if self._closing:
+            return
+        if ended.code in SESSION_ENDED:
+            self._receive_task = None
+            logger.info(f"{self}: the session ended ({ended.code}); opening a new one")
+            await self._request_reconnect()
+        elif ended.code in TRANSIENT:
+            await self._handle_stream_ended(str(ended), ended)
+        else:
+            self._receive_task = None
+            logger.error(f"{self}: the API ended the session: {ended}")
+            await self.push_error(error_msg=str(ended), exception=ended, force_treat_as_permanent=True)
+
     async def _handle_stream_ended(self, reason: str, exception: Exception | None = None):
         """The event stream ended on its own: reconnect, unless we closed it.
 
@@ -484,6 +515,8 @@ class AccelvoiceSTTService(STTService):
         try:
             async for event in self._connection.events():
                 await self._on_event(event)
+        except APIError as ended:
+            await self._handle_session_ended(ended)
         except Exception as failed:  # noqa: BLE001 - the socket is the whole service
             await self._handle_stream_ended(str(failed), failed)
         else:
@@ -584,6 +617,12 @@ class AccelvoiceSTTService(STTService):
                 logger.debug(f"{self}: the item was already closed when the commit arrived")
                 self._commit_sent = False
                 self._committed = True
+                return
+            # The same reason arrives again as the exception that ends the
+            # receive loop, which is where what to do about it is decided. A
+            # session's natural end is no error to the pipeline.
+            if error.get("code") in SESSION_ENDED:
+                logger.debug(f"{self}: {message}")
                 return
             await self.push_error(message)
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0
+
+Needs `accelvoice` 1.1, which raises the reason the API gave when it ends a
+session.
+
+- A session the API ends is handled by the reason it gives. One that ran out
+  of time or heard nothing for too long is replaced at once and reported as
+  no error, since the call outlives it. One ended by a passing fault (the
+  service unavailable, a lapsed lease, a capacity or rate limit) is reopened
+  after a backoff, as a dropped connection is. Any other reason — a spent
+  quota, a refused key, a suspended account — is reported as a permanent
+  failure at once, instead of after several attempts that could not succeed.
+
 ## 1.0.0
 
 First published release. Tested with Pipecat 1.17.0 and `accelvoice` 1.0,
