@@ -82,11 +82,16 @@ class EventTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_transcript_is_interim_until_it_is_completed(self):
         await self.service._on_event({"type": "input_audio_buffer.speech_started"})
+        for text in ("my inter-", "my internet keeps"):
+            await self.service._on_event(
+                {"type": "accelvoice.transcript.updated", "status": "provisional", "final": False, "text": text}
+            )
+        # The deltas arrive together as the turn closes; they are not interim.
         await self.service._on_event(
-            {"type": "conversation.item.input_audio_transcription.delta", "delta": "my internet"}
+            {"type": "conversation.item.input_audio_transcription.delta", "delta": "my internet keeps dropping"}
         )
         interim = [f for f in self.pushed if isinstance(f, InterimTranscriptionFrame)]
-        self.assertEqual([f.text for f in interim], ["my internet"])
+        self.assertEqual([f.text for f in interim], ["my inter-", "my internet keeps"])
         await self.service._on_event(
             {"type": "conversation.item.input_audio_transcription.completed",
              "transcript": "my internet keeps dropping"}

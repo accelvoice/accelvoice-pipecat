@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+
+- Interim transcripts now arrive while the caller speaks. The session asks
+  for transcript previews, and each `accelvoice.transcript.updated` becomes
+  an `InterimTranscriptionFrame` carrying the whole turn so far. Before, the
+  interims were built from the transcript's deltas, which the API sends only
+  as it closes the turn, so they all arrived at its end. A preview cut
+  mid-word ends in a hyphen.
+
 ## 1.1.0
 
 Needs `accelvoice` 1.1, which raises the reason the API gave when it ends a

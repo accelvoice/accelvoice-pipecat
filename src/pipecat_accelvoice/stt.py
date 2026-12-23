@@ -140,12 +140,16 @@ def session_config(
 
     Turn detection is the one place end of turn is set. Semantic detection is
     also what makes the API report its end-of-turn reading.
+
+    Previews are what make an interim transcript interim. Without them the
+    API sends a turn's text only as it closes the turn, all at once, just
+    ahead of the completed transcript.
     """
     return {
         "audio": {
             "input": {
                 "format": {"type": "audio/pcm", "rate": RATE},
-                "transcription": {"language": language} if language else {},
+                "transcription": {**({"language": language} if language else {}), "previews": True},
                 "turn_detection": {
                     "type": "semantic_vad",
                     **({"eagerness": eagerness} if eagerness is not None else {}),
@@ -224,7 +228,6 @@ class AccelvoiceSTTService(STTService):
         # The audio clock: what has been sent, in milliseconds. v1 stamps no
         # event with a position, and the gate downstream needs one.
         self._audio_ms = 0.0
-        self._transcript = ""
         self._turn_open = False
         # Whether the server has already closed the item on its own, which it
         # does under semantic turn detection: a commit sent after that is
@@ -385,7 +388,6 @@ class AccelvoiceSTTService(STTService):
         self._turn_open = False
         self._committed = False
         self._commit_sent = False
-        self._transcript = ""
         self._failed_features.clear()
         await self._connect()
 
@@ -530,7 +532,6 @@ class AccelvoiceSTTService(STTService):
         audio_ms = round(self._audio_ms)
 
         if kind == "input_audio_buffer.speech_started":
-            self._transcript = ""
             self._turn_open = True
             self._committed = False
             self._commit_sent = False
@@ -584,16 +585,17 @@ class AccelvoiceSTTService(STTService):
                 "on_end_of_turn", status, turn.get("probability"), turn.get("threshold"), audio_ms
             )
 
-        elif kind == "conversation.item.input_audio_transcription.delta":
-            self._transcript += event.get("delta") or ""
-            if self._transcript.strip():
-                await self.push_frame(
-                    InterimTranscriptionFrame(self._transcript, self._user_id, time_now_iso8601())
-                )
+        elif kind == "accelvoice.transcript.updated":
+            # A preview carries the whole turn so far and replaces the last
+            # one. It can be cut mid-word, which it marks with a trailing
+            # hyphen. The transcript's deltas are not read: they arrive
+            # together as the turn closes, with nothing interim about them.
+            text = event.get("text") or ""
+            if not event.get("final") and text.strip():
+                await self.push_frame(InterimTranscriptionFrame(text, self._user_id, time_now_iso8601()))
 
         elif kind == "conversation.item.input_audio_transcription.completed":
-            text = event.get("transcript") or self._transcript
-            self._transcript = ""
+            text = event.get("transcript") or ""
             self._turn_open = False
             # The audio streamed for this turn is what the turn is billed on;
             # report it ahead of the transcript it paid for.

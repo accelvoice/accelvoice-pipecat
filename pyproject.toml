@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pipecat-accelvoice"
-version = "1.1.0"
+version = "1.2.0"
 description = "Accelvoice for Pipecat: an STT service that also decides, and the processors that act on a decision before the turn ends"
 readme = "README.md"
 # PEP 639: an SPDX expression and the files, rather than the long-deprecated

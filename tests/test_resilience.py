@@ -280,7 +280,7 @@ class SessionSurfaceTest(unittest.IsolatedAsyncioTestCase):
 
     def test_the_session_asks_for_transcription_decisions_and_semantic_turns(self):
         session = session_config(QUESTIONS, eagerness=None, interval_ms=-1)
-        self.assertEqual(session["audio"]["input"]["transcription"], {})
+        self.assertEqual(session["audio"]["input"]["transcription"], {"previews": True})
         self.assertEqual(session["decisions"]["questions"], QUESTIONS)
         self.assertEqual(session["audio"]["input"]["turn_detection"]["type"], "semantic_vad")
 
