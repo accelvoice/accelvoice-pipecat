@@ -42,12 +42,12 @@ class RateTest(unittest.TestCase):
 
 class SessionTest(unittest.TestCase):
     def test_messages_go_with_the_questions_when_there_are_any(self):
-        session = session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=-1, messages=TURNS[:2])
+        session = session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=250, messages=TURNS[:2])
         self.assertEqual(session["decisions"]["messages"], TURNS[:2])
-        self.assertNotIn("messages", session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=-1)["decisions"])
+        self.assertNotIn("messages", session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=250)["decisions"])
 
     def test_no_questions_means_no_decisions(self):
-        self.assertNotIn("decisions", session_config([], rate=16000, eagerness=None, interval_ms=-1))
+        self.assertNotIn("decisions", session_config([], rate=16000, eagerness=None, interval_ms=250))
 
     def test_nothing_of_the_conversation_is_sent_unless_given(self):
         self.assertNotIn("messages", service()._session()["decisions"])

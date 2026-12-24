@@ -24,15 +24,16 @@ def service(**kwargs) -> AccelvoiceSTTService:
 class SessionFieldsTest(unittest.TestCase):
     def test_interruption_onset_is_the_api_s_own_unless_asked_for(self):
         """A field nobody set must not pin a value the server would choose."""
-        session = session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=-1)
+        session = session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=250)
         self.assertEqual(session["audio"]["input"]["turn_detection"], {"type": "semantic_vad"})
 
     def test_interruption_onset_is_sent_when_set(self):
-        session = session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=-1, interruption_ms=320)
+        session = session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=250, interruption_ms=320)
         self.assertEqual(session["audio"]["input"]["turn_detection"]["interruption_duration_ms"], 320)
 
-    def test_readings_are_asked_for_as_soon_as_they_are_made(self):
-        self.assertEqual(service()._session()["decisions"]["interval_ms"], -1)
+    def test_the_reporting_interval_is_the_api_s_unless_one_is_given(self):
+        """A default written here would be a second copy of the API's own."""
+        self.assertNotIn("interval_ms", service()._session()["decisions"])
 
     def test_each_turn_s_readings_start_clean_unless_asked_otherwise(self):
         self.assertIs(service()._session()["decisions"]["reset_each_turn"], True)
@@ -279,14 +280,14 @@ class SessionSurfaceTest(unittest.IsolatedAsyncioTestCase):
     """
 
     def test_the_session_asks_for_transcription_decisions_and_semantic_turns(self):
-        session = session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=-1)
+        session = session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=250)
         self.assertEqual(session["audio"]["input"]["transcription"], {"interim_results": True})
         self.assertEqual(session["decisions"]["questions"], QUESTIONS)
         self.assertEqual(session["audio"]["input"]["turn_detection"]["type"], "semantic_vad")
 
     def test_the_session_asks_for_nothing_beyond_what_it_composes(self):
         """Every key is one of the named settings; nothing is carried in by accident."""
-        session = session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=-1)
+        session = session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=250)
         self.assertEqual({"audio", "decisions"}, set(session))
         self.assertEqual({"input"}, set(session["audio"]))
         self.assertEqual({"format", "transcription", "turn_detection"}, set(session["audio"]["input"]))
