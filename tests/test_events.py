@@ -86,7 +86,7 @@ class EventTest(unittest.IsolatedAsyncioTestCase):
         for text, language in (("my inter-", "en"), ("my internet keeps", "fr")):
             await self.service._on_event(
                 {"type": "accelvoice.transcript.updated", "status": "provisional", "final": False, "text": text,
-                 "language": language, "language_confidence": 0.7}
+                 "language": language}
             )
         # The deltas arrive together as the turn closes; they are not interim.
         await self.service._on_event(
@@ -99,7 +99,7 @@ class EventTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([f.language for f in interim], [Language.EN, Language.FR])
         await self.service._on_event(
             {"type": "conversation.item.input_audio_transcription.completed",
-             "transcript": "my internet keeps dropping", "language": "fr", "language_confidence": 0.9}
+             "transcript": "my internet keeps dropping", "language": "fr"}
         )
         finals = [f for f in self.pushed if type(f) is TranscriptionFrame]
         self.assertEqual([f.text for f in finals], ["my internet keeps dropping"])
