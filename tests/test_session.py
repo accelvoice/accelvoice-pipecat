@@ -2,34 +2,34 @@
 
 import unittest
 
-from pipecat_accelvoice.stt import RATE, session_config
+from pipecat_accelvoice.stt import session_config
 
 
 class SessionTest(unittest.TestCase):
     def test_a_transcription_session_with_decisions_and_semantic_turns(self):
         questions = [{"id": "q", "question": "?", "options": [{"id": "y", "text": "yes"}]}]
-        session = session_config(questions, eagerness="high", interval_ms=-1)
+        session = session_config(questions, rate=16000, eagerness="high", interval_ms=-1)
         self.assertEqual(session["audio"]["input"]["transcription"], {"previews": True})
-        self.assertEqual(session["audio"]["input"]["format"], {"type": "audio/pcm", "rate": RATE})
+        self.assertEqual(session["audio"]["input"]["format"], {"type": "audio/pcm", "rate": 16000})
         self.assertEqual(session["audio"]["input"]["turn_detection"], {"type": "semantic_vad", "eagerness": "high"})
         self.assertEqual(session["decisions"], {"questions": questions, "interval_ms": -1, "reset_each_turn": True})
 
     def test_eagerness_is_the_api_s_unless_one_is_given(self):
         """A default written here would be a second copy of the API's own."""
         questions = [{"id": "q", "question": "?", "options": [{"id": "y", "text": "yes"}, {"id": "n", "text": "no"}]}]
-        session = session_config(questions, eagerness=None, interval_ms=-1)
+        session = session_config(questions, rate=16000, eagerness=None, interval_ms=-1)
         self.assertEqual(session["audio"]["input"]["turn_detection"], {"type": "semantic_vad"})
 
     def test_readings_can_be_left_to_look_back_across_turns(self):
         questions = [{"id": "q", "question": "?", "options": [{"id": "y", "text": "yes"}, {"id": "n", "text": "no"}]}]
-        session = session_config(questions, eagerness=None, interval_ms=-1, reset_each_turn=False)
+        session = session_config(questions, rate=16000, eagerness=None, interval_ms=-1, reset_each_turn=False)
         self.assertIs(session["decisions"]["reset_each_turn"], False)
 
     def test_a_language_is_named_only_when_one_is_set(self):
         questions = [{"id": "q", "question": "?", "options": [{"id": "y", "text": "yes"}, {"id": "n", "text": "no"}]}]
-        plain = session_config(questions, eagerness=None, interval_ms=-1)
+        plain = session_config(questions, rate=16000, eagerness=None, interval_ms=-1)
         self.assertEqual(plain["audio"]["input"]["transcription"], {"previews": True})
-        french = session_config(questions, eagerness=None, interval_ms=-1, language="fr")
+        french = session_config(questions, rate=16000, eagerness=None, interval_ms=-1, language="fr")
         self.assertEqual(french["audio"]["input"]["transcription"], {"language": "fr", "previews": True})
 
 

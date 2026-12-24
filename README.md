@@ -76,7 +76,16 @@ aggregator to resolve them (`ExternalUserTurnStrategies`, through the
 service's metadata frame). No VAD and no smart-turn model of your own. A
 pause in the middle of a thought does not end the turn: speech that resumes
 continues the same turn and the same transcript.
-Audio is sent at 24 kHz whatever the transport captures.
+Audio is sent at the transport's own rate when it is 8, 16 or 24 kHz, so a
+telephone call goes as it is, and at 16 kHz, the rate the model listens at,
+otherwise.
+
+With `enable_eager_end_of_turn=True` the reply starts as soon as the API
+judges the caller finished, from the transcript so far, about half a second
+before the turn closes. The service recommends Pipecat's
+`EagerUserTurnStrategies` for it: the completed transcript keeps the reply
+when it matches, and speech that goes on withdraws it. It costs an LLM call
+on every withdrawn prediction, so it is off by default.
 
 **`DecisionGate`** turns readings into `DecisionCommitFrame`s: one per
 question, when an option has cleared the bar and held there for the dwell on
@@ -116,16 +125,23 @@ never come.
 
 ## Configuration
 
-`AccelvoiceSTTService(questions, api_key=None, base_url=None, settings=None)`
+`AccelvoiceSTTService(questions, api_key=None, base_url=None, settings=None, enable_eager_end_of_turn=False)`
 
 - `questions` — the authored questions, as the API takes them: up to 10,
   each with 2 to 26 options. A question may be about what the caller said or
   about how they said it.
 - `api_key` — read from `ACCELVOICE_API_KEY` when None.
 
-`AccelvoiceSTTService.Settings(questions, eagerness=None, updates_interval_ms=-1, reset_each_turn=True, interruption_ms=None)` —
-runtime-updatable with an `STTUpdateSettingsFrame`; the service opens a new
-session with the new settings once the caller stops speaking.
+`AccelvoiceSTTService.Settings(questions, messages=[], eagerness=None, updates_interval_ms=-1, reset_each_turn=True, interruption_ms=None)` —
+runtime-updatable with an `STTUpdateSettingsFrame`. `questions` and
+`messages` change on the open session, at most once a second, with changes
+made inside that second sent together; any other setting opens a new
+session once the caller stops speaking.
+`messages` is the conversation the questions are read against: a short
+answer such as "yes" means something only next to what it answers. It is the
+last six turns at most, as `{"role": "user" | "assistant", "content": str}`,
+and each value replaces the last. Nothing of the conversation is sent unless
+you send it.
 `updates_interval_ms` is how often a decision reading is reported: 250 to
 1000, or -1 for each reading as soon as it is made.
 `reset_each_turn` starts each turn's decision readings with no memory of the

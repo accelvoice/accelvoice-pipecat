@@ -2,6 +2,20 @@
 
 ## 1.2.0
 
+Needs `accelvoice` 1.2.
+
+- Questions change on the open session instead of opening a new one, so the
+  turn and its audio carry on. At most one change a second goes out; changes
+  made inside that second go together.
+- `Settings(messages=...)`: the conversation the questions are read against,
+  its last six turns at most, replaced whole on each change. Nothing of the
+  conversation is sent unless the application sends it.
+- `enable_eager_end_of_turn=True` starts the reply when the API judges the
+  caller finished, from the transcript so far, and withdraws it if the
+  caller goes on. Off by default.
+- Audio goes at the transport's rate when it is 8, 16 or 24 kHz, and at
+  16 kHz otherwise, instead of always at 24 kHz.
+- A session with no questions asks for no decisions.
 - Interim transcripts now arrive while the caller speaks. The session asks
   for transcript previews, and each `accelvoice.transcript.updated` becomes
   an `InterimTranscriptionFrame` carrying the whole turn so far. Before, the

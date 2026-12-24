@@ -18,7 +18,7 @@ requires-python = ">=3.11"
 authors = [{ name = "Accelvoice", email = "support@accelvoice.io" }]
 dependencies = [
     "pipecat-ai>=1.17,<2",
-    "accelvoice>=1.1,<2",
+    "accelvoice>=1.2,<2",
 ]
 keywords = ["pipecat", "accelvoice", "voice", "realtime", "speech", "stt", "early-decision"]
 classifiers = [
