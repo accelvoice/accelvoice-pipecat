@@ -698,7 +698,9 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
             text = event.get("text") or ""
             if not event.get("final") and text.strip():
                 self._preview = text
-                await self.push_frame(InterimTranscriptionFrame(text, self._user_id, time_now_iso8601()))
+                await self.push_frame(
+                    InterimTranscriptionFrame(text, self._user_id, time_now_iso8601(), _language(event))
+                )
 
         elif kind == "conversation.item.input_audio_transcription.completed":
             text = event.get("transcript") or ""
@@ -709,7 +711,7 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
             # report it ahead of the transcript it paid for.
             await self.emit_stt_usage_metrics()
             if text.strip():
-                await self._handle_transcription(text, True, None)
+                await self._handle_transcription(text, True, _language(event))
             await self.broadcast_frame(ProposedUserStoppedSpeakingFrame)
 
         elif kind == "error":
@@ -742,6 +744,16 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
         await self.push_frame(
             TranscriptionFrame(transcript, self._user_id, time_now_iso8601(), language, finalized=True)
         )
+
+
+def _language(event: dict) -> Language | None:
+    """The language the API transcribed in: the one asked for, or the one it detected.
+
+    In auto mode it can change as the caller goes on, so each transcript
+    carries its own.
+    """
+    code = event.get("language")
+    return Language(code) if code else None
 
 
 def _is_whole(preview: str) -> bool:

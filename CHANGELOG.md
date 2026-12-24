@@ -13,6 +13,8 @@ Needs `accelvoice` 1.2.
 - `enable_eager_end_of_turn=True` starts the reply when the API judges the
   caller finished, from the transcript so far, and withdraws it if the
   caller goes on. Off by default.
+- Interim and final transcript frames carry the language the API transcribed
+  in: the one set, or the one it detected.
 - Audio goes at the transport's rate when it is 8, 16 or 24 kHz, and at
   16 kHz otherwise, instead of always at 24 kHz.
 - A session with no questions asks for no decisions.

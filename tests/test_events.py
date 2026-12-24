@@ -14,6 +14,7 @@ import asyncio
 import unittest
 
 from pipecat.frames.frames import InterimTranscriptionFrame, TranscriptionFrame
+from pipecat.transcriptions.language import Language
 from pipecat_accelvoice import AccelvoiceSTTService, DecisionReadingFrame
 
 QUESTIONS = [{"id": "reason", "question": "What is the caller calling about?",
@@ -82,9 +83,10 @@ class EventTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_transcript_is_interim_until_it_is_completed(self):
         await self.service._on_event({"type": "input_audio_buffer.speech_started"})
-        for text in ("my inter-", "my internet keeps"):
+        for text, language in (("my inter-", "en"), ("my internet keeps", "fr")):
             await self.service._on_event(
-                {"type": "accelvoice.transcript.updated", "status": "provisional", "final": False, "text": text}
+                {"type": "accelvoice.transcript.updated", "status": "provisional", "final": False, "text": text,
+                 "language": language, "language_confidence": 0.7}
             )
         # The deltas arrive together as the turn closes; they are not interim.
         await self.service._on_event(
@@ -92,12 +94,16 @@ class EventTest(unittest.IsolatedAsyncioTestCase):
         )
         interim = [f for f in self.pushed if isinstance(f, InterimTranscriptionFrame)]
         self.assertEqual([f.text for f in interim], ["my inter-", "my internet keeps"])
+        # Each transcript is in the language the API says it transcribed in,
+        # which in auto mode can change as the caller goes on.
+        self.assertEqual([f.language for f in interim], [Language.EN, Language.FR])
         await self.service._on_event(
             {"type": "conversation.item.input_audio_transcription.completed",
-             "transcript": "my internet keeps dropping"}
+             "transcript": "my internet keeps dropping", "language": "fr", "language_confidence": 0.9}
         )
         finals = [f for f in self.pushed if type(f) is TranscriptionFrame]
         self.assertEqual([f.text for f in finals], ["my internet keeps dropping"])
+        self.assertEqual([f.language for f in finals], [Language.FR])
 
 
 if __name__ == "__main__":
