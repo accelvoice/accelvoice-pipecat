@@ -16,8 +16,8 @@ Needs `accelvoice` 1.2.
 - Interim and final transcript frames carry the language the API transcribed
   in: the one set, or the one it detected.
 - Asks the API for interim results by their new name, `interim_results`.
-- `updates_interval_ms` defaults to None, which leaves the reporting interval
-  to the API: a reading every 250 ms.
+- `updates_interval_ms` defaults to 250, a reading every 250 ms, the most
+  often there is.
 - Audio goes at the transport's rate when it is 8, 16 or 24 kHz, and at
   16 kHz otherwise, instead of always at 24 kHz.
 - A session with no questions asks for no decisions.

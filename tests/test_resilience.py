@@ -31,9 +31,8 @@ class SessionFieldsTest(unittest.TestCase):
         session = session_config(QUESTIONS, rate=16000, eagerness=None, interval_ms=250, interruption_ms=320)
         self.assertEqual(session["audio"]["input"]["turn_detection"]["interruption_duration_ms"], 320)
 
-    def test_the_reporting_interval_is_the_api_s_unless_one_is_given(self):
-        """A default written here would be a second copy of the API's own."""
-        self.assertNotIn("interval_ms", service()._session()["decisions"])
+    def test_readings_are_asked_for_as_often_as_there_are_any(self):
+        self.assertEqual(service()._session()["decisions"]["interval_ms"], 250)
 
     def test_each_turn_s_readings_start_clean_unless_asked_otherwise(self):
         self.assertIs(service()._session()["decisions"]["reset_each_turn"], True)

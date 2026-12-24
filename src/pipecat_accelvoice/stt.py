@@ -106,8 +106,7 @@ class AccelvoiceSTTSettings(STTSettings):
             as ``threshold`` in ``on_end_of_turn``: 0.5 for high, 0.6 for
             medium and 0.75 for low.
         updates_interval_ms: How often a decision reading is reported: 250 to
-            1000. None, the default, leaves it to the API, which reports one
-            every 250 ms.
+            1000. 250, the default, is the most often there is.
         reset_each_turn: Whether each turn's decision readings start with no
             memory of the audio before it. True, the default, suits an agent:
             a reading answers for the turn that is open, and what earlier
@@ -129,7 +128,7 @@ class AccelvoiceSTTSettings(STTSettings):
 
     questions: list[dict[str, Any]] | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     eagerness: Literal["low", "medium", "high", "auto"] | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
-    updates_interval_ms: int | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
+    updates_interval_ms: int | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     reset_each_turn: bool | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     interruption_ms: int | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     messages: list[dict[str, str]] | NotGiven = field(default_factory=lambda: NOT_GIVEN)
@@ -140,7 +139,7 @@ def session_config(
     *,
     rate: int,
     eagerness: str | None,
-    interval_ms: int | None,
+    interval_ms: int,
     reset_each_turn: bool = True,
     interruption_ms: int | None = None,
     language: str | None = None,
@@ -182,9 +181,7 @@ def session_config(
         },
     }
     if questions:
-        session["decisions"] = {"questions": questions, "reset_each_turn": reset_each_turn}
-        if interval_ms is not None:
-            session["decisions"]["interval_ms"] = interval_ms
+        session["decisions"] = {"questions": questions, "interval_ms": interval_ms, "reset_each_turn": reset_each_turn}
         if messages:
             session["decisions"]["messages"] = messages
     return session
@@ -230,8 +227,8 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
             questions=questions,
             # None leaves the eagerness to the API.
             eagerness=None,
-            # None leaves the reporting interval to the API.
-            updates_interval_ms=None,
+            # A reading every 250 ms, the most often there is.
+            updates_interval_ms=250,
             reset_each_turn=True,
             # None leaves the API's own onset in place rather than pinning it.
             interruption_ms=None,
@@ -336,7 +333,7 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
             rate=self.send_sample_rate,
             messages=assert_given(self._settings.messages),
             eagerness=self._settings.eagerness if is_given(self._settings.eagerness) else None,
-            interval_ms=self._settings.updates_interval_ms if is_given(self._settings.updates_interval_ms) else None,
+            interval_ms=assert_given(self._settings.updates_interval_ms),
             reset_each_turn=assert_given(self._settings.reset_each_turn),
             interruption_ms=interruption_ms if is_given(interruption_ms) and interruption_ms is not None else None,
             # Pipecat's own `language` setting, as the two-letter code the API takes.

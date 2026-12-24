@@ -73,7 +73,7 @@ Update at runtime with `STTUpdateSettingsFrame`.
 | --- | --- | --- | --- |
 | `questions` | `list[dict]` | required | The questions, as above. |
 | `eagerness` | `str` | `None` | How sure the API must be that the caller has finished before a pause closes the turn: `"high"` closes soonest and holds a pause up to 1.5 s, `"medium"` up to 2.5 s, `"low"` up to 4 s. `None` keeps the API's default, `"auto"`, which is `"medium"`. The bar each one sets is the `threshold` in `on_end_of_turn`: 0.5, 0.6 and 0.75. |
-| `updates_interval_ms` | `int` | `None` | How often the scores are reported: 250 to 1000. `None` keeps the API's default, 250. |
+| `updates_interval_ms` | `int` | `250` | How often the scores are reported: 250 to 1000. 250 is the most often there is. |
 | `reset_each_turn` | `bool` | `True` | Each turn's decision readings start with no memory of the audio before it. `False` lets a reading look back across turns. |
 | `interruption_ms` | `int` | `None` | How much sustained caller speech interrupts the bot, 160 to 480 in steps of 80. `None` keeps the API's default. |
 
