@@ -9,7 +9,7 @@ class SessionTest(unittest.TestCase):
     def test_a_transcription_session_with_decisions_and_semantic_turns(self):
         questions = [{"id": "q", "question": "?", "options": [{"id": "y", "text": "yes"}]}]
         session = session_config(questions, rate=16000, eagerness="high", interval_ms=-1)
-        self.assertEqual(session["audio"]["input"]["transcription"], {"previews": True})
+        self.assertEqual(session["audio"]["input"]["transcription"], {"interim_results": True})
         self.assertEqual(session["audio"]["input"]["format"], {"type": "audio/pcm", "rate": 16000})
         self.assertEqual(session["audio"]["input"]["turn_detection"], {"type": "semantic_vad", "eagerness": "high"})
         self.assertEqual(session["decisions"], {"questions": questions, "interval_ms": -1, "reset_each_turn": True})
@@ -28,9 +28,9 @@ class SessionTest(unittest.TestCase):
     def test_a_language_is_named_only_when_one_is_set(self):
         questions = [{"id": "q", "question": "?", "options": [{"id": "y", "text": "yes"}, {"id": "n", "text": "no"}]}]
         plain = session_config(questions, rate=16000, eagerness=None, interval_ms=-1)
-        self.assertEqual(plain["audio"]["input"]["transcription"], {"previews": True})
+        self.assertEqual(plain["audio"]["input"]["transcription"], {"interim_results": True})
         french = session_config(questions, rate=16000, eagerness=None, interval_ms=-1, language="fr")
-        self.assertEqual(french["audio"]["input"]["transcription"], {"language": "fr", "previews": True})
+        self.assertEqual(french["audio"]["input"]["transcription"], {"language": "fr", "interim_results": True})
 
 
 if __name__ == "__main__":

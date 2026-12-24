@@ -122,8 +122,8 @@ class EagerEndOfTurnTest(unittest.IsolatedAsyncioTestCase):
         self.stt.push_frame = lambda frame, *a, **k: self.pushed.append(frame) or asyncio.sleep(0)
         self.stt.broadcast_frame = lambda *a, **k: asyncio.sleep(0)
 
-    async def say(self, preview: str, *statuses: str):
-        await self.stt._on_event({"type": "accelvoice.transcript.updated", "text": preview, "final": False})
+    async def say(self, interim: str, *statuses: str):
+        await self.stt._on_event({"type": "accelvoice.transcript.updated", "text": interim, "final": False})
         for status in statuses:
             await self.stt._on_event({"type": "accelvoice.end_of_turn.updated", "status": status,
                                       "probability": 0.9, "threshold": 0.6})

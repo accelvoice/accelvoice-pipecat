@@ -160,7 +160,7 @@ def session_config(
     Turn detection is the one place end of turn is set. Semantic detection is
     also what makes the API report its end-of-turn reading.
 
-    Previews are what make an interim transcript interim. Without them the
+    Interim results are what make an interim transcript interim. Without them the
     API sends a turn's text only as it closes the turn, all at once, just
     ahead of the completed transcript.
 
@@ -171,7 +171,7 @@ def session_config(
         "audio": {
             "input": {
                 "format": {"type": "audio/pcm", "rate": rate},
-                "transcription": {**({"language": language} if language else {}), "previews": True},
+                "transcription": {**({"language": language} if language else {}), "interim_results": True},
                 "turn_detection": {
                     "type": "semantic_vad",
                     **({"eagerness": eagerness} if eagerness is not None else {}),
@@ -274,9 +274,9 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
         # does under semantic turn detection: a commit sent after that is
         # refused as having nothing to commit.
         self._committed = False
-        # The open turn's latest preview, and whether the API has judged the
+        # The open turn's latest interim, and whether the API has judged the
         # caller finished: together, the eager end of turn.
-        self._preview = ""
+        self._interim = ""
         self._finished = False
         # Whether this service sent a commit that has not been answered. The
         # service refusing one it has already performed is the only error this
@@ -480,7 +480,7 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
         self._commit_sent = False
         self._failed_features.clear()
         await self._cancel_eager_end_of_turn()
-        self._preview, self._finished = "", False
+        self._interim, self._finished = "", False
         await self._connect()
 
     async def _handle_session_ended(self, ended: APIError):
@@ -631,7 +631,7 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
             # again; this is the boundary to forget the last complaint on.
             self._failed_features.clear()
             await self._cancel_eager_end_of_turn()
-            self._preview, self._finished = "", False
+            self._interim, self._finished = "", False
             await self.broadcast_frame(ProposedUserStartedSpeakingFrame)
 
         elif kind == "input_audio_buffer.committed":
@@ -684,20 +684,20 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
                 self._finished = finished
                 if not finished:
                     await self._cancel_eager_end_of_turn()
-                elif _is_whole(self._preview):
-                    await self._push_eager_end_of_turn(self._preview, user_id=self._user_id)
+                elif _is_whole(self._interim):
+                    await self._push_eager_end_of_turn(self._interim, user_id=self._user_id)
             await self._call_event_handler(
                 "on_end_of_turn", status, turn.get("probability"), turn.get("threshold"), audio_ms
             )
 
         elif kind == "accelvoice.transcript.updated":
-            # A preview carries the whole turn so far and replaces the last
+            # An interim carries the whole turn so far and replaces the last
             # one. It can be cut mid-word, which it marks with a trailing
             # hyphen. The transcript's deltas are not read: they arrive
             # together as the turn closes, with nothing interim about them.
             text = event.get("text") or ""
             if not event.get("final") and text.strip():
-                self._preview = text
+                self._interim = text
                 await self.push_frame(
                     InterimTranscriptionFrame(text, self._user_id, time_now_iso8601(), _language(event))
                 )
@@ -706,7 +706,7 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
             text = event.get("transcript") or ""
             self._turn_open = False
             self._clear_eager_end_of_turn()
-            self._preview, self._finished = "", False
+            self._interim, self._finished = "", False
             # The audio streamed for this turn is what the turn is billed on;
             # report it ahead of the transcript it paid for.
             await self.emit_stt_usage_metrics()
@@ -756,9 +756,9 @@ def _language(event: dict) -> Language | None:
     return Language(code) if code else None
 
 
-def _is_whole(preview: str) -> bool:
-    """A preview that stops mid-word ends in a hyphen, and no reply should start on half a word."""
-    return bool(preview.strip()) and not preview.rstrip().endswith("-")
+def _is_whole(interim: str) -> bool:
+    """An interim that stops mid-word ends in a hyphen, and no reply should start on half a word."""
+    return bool(interim.strip()) and not interim.rstrip().endswith("-")
 
 
 def _check_messages(messages: list[dict[str, str]]) -> None:
