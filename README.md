@@ -29,7 +29,7 @@ accel     caller speaking ...........|  drain  model→answer  speak
 uv add pipecat-accelvoice
 ```
 
-Tested with Pipecat 1.17.0 and `accelvoice` 1.0, on Python 3.11 to 3.13. Needs an Accelvoice server key in
+Tested with Pipecat 1.17.0 and `accelvoice` 1.2, on Python 3.11 to 3.13. Needs an Accelvoice server key in
 `ACCELVOICE_API_KEY`.
 
 ## Usage
