@@ -155,6 +155,10 @@ one sets is the `threshold` in `on_end_of_turn`: 0.5 for high, 0.6 for medium
 and 0.75 for low. `interruption_ms` is how much
 sustained speech interrupts the bot while it is speaking, 160 to 480 in
 steps of 80; left unset, the API's own 320 stands.
+`language`, Pipecat's own setting, is the language to transcribe: a
+`Language` or a code, sent as its two letters, or `"auto"` to detect it, the
+same as leaving it unset. Each transcript frame carries the language it was
+transcribed in.
 
 The session is composed from those settings alone: transcription, decisions
 and semantic turn detection, and nothing else. Pipecat's `extra` is not forwarded to it and is
