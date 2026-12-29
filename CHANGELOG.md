@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- `window_ms` on `AccelvoiceSTTService.Settings`: how much of the most recent
+  audio each decision reading considers, 2,000 to 60,000 ms. Left unset, the
+  API's 30 s stands. Changing it with an `STTUpdateSettingsFrame` opens a new
+  session once the caller stops speaking, as the other session settings do.
+
 ## 1.2.0
 
 The first release. Earlier versions were withdrawn before anyone relied on

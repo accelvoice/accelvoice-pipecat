@@ -39,10 +39,15 @@ class SessionFieldsTest(unittest.TestCase):
         kept = service(settings=AccelvoiceSTTService.Settings(reset_each_turn=False))
         self.assertIs(kept._session()["decisions"]["reset_each_turn"], False)
 
+    def test_the_decision_window_is_sent_only_when_set(self):
+        self.assertNotIn("window_ms", service()._session()["decisions"])
+        set_ = service(settings=AccelvoiceSTTService.Settings(window_ms=10000))
+        self.assertEqual(set_._session()["decisions"]["window_ms"], 10000)
+
     def test_every_setting_has_a_value_at_construction(self):
         """Pipecat validates that no field is left NOT_GIVEN, and warns per turn if one is."""
         settings = service()._settings
-        for name in ("questions", "eagerness", "updates_interval_ms", "reset_each_turn", "interruption_ms"):
+        for name in ("questions", "eagerness", "window_ms", "updates_interval_ms", "reset_each_turn", "interruption_ms"):
             with self.subTest(name):
                 self.assertNotIn("NOT_GIVEN", repr(getattr(settings, name)))
 

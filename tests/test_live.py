@@ -101,6 +101,13 @@ class InPlaceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.reconnects, [1])
         self.assertEqual(self.sent, [])
 
+    async def test_a_new_decision_window_opens_a_new_session_with_it(self):
+        await self.update(window_ms=10000)
+        await asyncio.sleep(0.01)
+        self.assertEqual(self.reconnects, [1])
+        self.assertEqual(self.sent, [])
+        self.assertEqual(self.stt._session()["decisions"]["window_ms"], 10000)
+
     async def test_removing_every_question_opens_a_session_without_decisions(self):
         await self.update(questions=[])
         await asyncio.sleep(0.01)

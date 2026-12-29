@@ -132,7 +132,7 @@ never come.
   about how they said it.
 - `api_key` — read from `ACCELVOICE_API_KEY` when None.
 
-`AccelvoiceSTTService.Settings(questions, messages=[], eagerness=None, updates_interval_ms=250, reset_each_turn=True, interruption_ms=None)` —
+`AccelvoiceSTTService.Settings(questions, messages=[], eagerness=None, window_ms=None, updates_interval_ms=250, reset_each_turn=True, interruption_ms=None)` —
 runtime-updatable with an `STTUpdateSettingsFrame`. `questions` and
 `messages` change on the open session, at most once a second, with changes
 made inside that second sent together; any other setting opens a new
@@ -142,6 +142,9 @@ answer such as "yes" means something only next to what it answers. It is the
 last six turns at most, as `{"role": "user" | "assistant", "content": str}`,
 and each value replaces the last. Nothing of the conversation is sent unless
 you send it.
+`window_ms` is how much of the most recent audio each decision reading
+considers: 2,000 to 60,000; left unset, the API's 30 s stands. The window
+slides as audio arrives.
 `updates_interval_ms` is how often a decision reading is reported: 250 to
 1000, 250 by default, the most often there is.
 `reset_each_turn` starts each turn's decision readings with no memory of the

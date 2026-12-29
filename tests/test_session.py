@@ -25,6 +25,12 @@ class SessionTest(unittest.TestCase):
         session = session_config(questions, rate=16000, eagerness=None, interval_ms=250, reset_each_turn=False)
         self.assertIs(session["decisions"]["reset_each_turn"], False)
 
+    def test_the_decision_window_is_the_api_s_unless_one_is_given(self):
+        questions = [{"id": "q", "question": "?", "options": [{"id": "y", "text": "yes"}, {"id": "n", "text": "no"}]}]
+        self.assertNotIn("window_ms", session_config(questions, rate=16000, eagerness=None, interval_ms=250)["decisions"])
+        session = session_config(questions, rate=16000, eagerness=None, interval_ms=250, window_ms=10000)
+        self.assertEqual(session["decisions"]["window_ms"], 10000)
+
     def test_a_language_is_named_only_when_one_is_set(self):
         questions = [{"id": "q", "question": "?", "options": [{"id": "y", "text": "yes"}, {"id": "n", "text": "no"}]}]
         plain = session_config(questions, rate=16000, eagerness=None, interval_ms=250)
