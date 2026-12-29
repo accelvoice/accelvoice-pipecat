@@ -47,7 +47,7 @@ class SessionFieldsTest(unittest.TestCase):
     def test_every_setting_has_a_value_at_construction(self):
         """Pipecat validates that no field is left NOT_GIVEN, and warns per turn if one is."""
         settings = service()._settings
-        for name in ("questions", "eagerness", "window_ms", "updates_interval_ms", "reset_each_turn", "interruption_ms"):
+        for name in ("questions", "eagerness", "window_ms", "decision_audio", "updates_interval_ms", "reset_each_turn", "interruption_ms"):
             with self.subTest(name):
                 self.assertNotIn("NOT_GIVEN", repr(getattr(settings, name)))
 

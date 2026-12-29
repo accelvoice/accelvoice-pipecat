@@ -31,6 +31,12 @@ class SessionTest(unittest.TestCase):
         session = session_config(questions, rate=16000, eagerness=None, interval_ms=250, window_ms=10000)
         self.assertEqual(session["decisions"]["window_ms"], 10000)
 
+    def test_which_audio_decisions_read_is_the_api_s_unless_one_is_given(self):
+        questions = [{"id": "q", "question": "?", "options": [{"id": "y", "text": "yes"}, {"id": "n", "text": "no"}]}]
+        self.assertNotIn("audio", session_config(questions, rate=16000, eagerness=None, interval_ms=250)["decisions"])
+        session = session_config(questions, rate=16000, eagerness=None, interval_ms=250, decision_audio="all")
+        self.assertEqual(session["decisions"]["audio"], "all")
+
     def test_a_language_is_named_only_when_one_is_set(self):
         questions = [{"id": "q", "question": "?", "options": [{"id": "y", "text": "yes"}, {"id": "n", "text": "no"}]}]
         plain = session_config(questions, rate=16000, eagerness=None, interval_ms=250)

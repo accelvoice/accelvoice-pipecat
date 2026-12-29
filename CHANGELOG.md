@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0
+
+- `decision_audio` on `AccelvoiceSTTService.Settings`: which audio the
+  questions are read on. `"speech"` reads them only while someone is
+  speaking, which is the API's default; `"all"` reads them on all of the
+  audio, including music and other sounds between speech. Changing it with an
+  `STTUpdateSettingsFrame` opens a new session once the caller stops speaking.
+
 ## 1.3.0
 
 - `window_ms` on `AccelvoiceSTTService.Settings`: how much of the most recent

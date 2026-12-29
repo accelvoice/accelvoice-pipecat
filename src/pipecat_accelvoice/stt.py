@@ -111,6 +111,11 @@ class AccelvoiceSTTSettings(STTSettings):
             with ``reset_each_turn`` it also starts afresh at each turn.
         updates_interval_ms: How often a decision reading is reported: 250 to
             1000. 250, the default, is the most often there is.
+        decision_audio: Which audio the questions are read on. ``"speech"``
+            reads them only while someone is speaking. ``"all"`` reads them on
+            all of the audio, including music and other sounds between speech:
+            set it for a question about anything other than the voice. None,
+            the default, leaves it to the API, whose default is ``"speech"``.
         reset_each_turn: Whether each turn's decision readings start with no
             memory of the audio before it. True, the default, suits an agent:
             a reading answers for the turn that is open, and what earlier
@@ -134,6 +139,7 @@ class AccelvoiceSTTSettings(STTSettings):
     eagerness: Literal["low", "medium", "high", "auto"] | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     window_ms: int | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     updates_interval_ms: int | NotGiven = field(default_factory=lambda: NOT_GIVEN)
+    decision_audio: Literal["speech", "all"] | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     reset_each_turn: bool | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     interruption_ms: int | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     messages: list[dict[str, str]] | NotGiven = field(default_factory=lambda: NOT_GIVEN)
@@ -146,6 +152,7 @@ def session_config(
     eagerness: str | None,
     interval_ms: int,
     window_ms: int | None = None,
+    decision_audio: str | None = None,
     reset_each_turn: bool = True,
     interruption_ms: int | None = None,
     language: str | None = None,
@@ -190,6 +197,8 @@ def session_config(
         session["decisions"] = {"questions": questions, "interval_ms": interval_ms, "reset_each_turn": reset_each_turn}
         if window_ms is not None:
             session["decisions"]["window_ms"] = window_ms
+        if decision_audio is not None:
+            session["decisions"]["audio"] = decision_audio
         if messages:
             session["decisions"]["messages"] = messages
     return session
@@ -237,6 +246,8 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
             eagerness=None,
             # None leaves the decision window to the API.
             window_ms=None,
+            # None leaves to the API which audio the questions are read on.
+            decision_audio=None,
             # A reading every 250 ms, the most often there is.
             updates_interval_ms=250,
             reset_each_turn=True,
@@ -339,6 +350,7 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
     def _session(self) -> dict:
         interruption_ms = self._settings.interruption_ms
         window_ms = self._settings.window_ms
+        decision_audio = self._settings.decision_audio
         return session_config(
             assert_given(self._settings.questions),
             rate=self.send_sample_rate,
@@ -346,6 +358,7 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
             eagerness=self._settings.eagerness if is_given(self._settings.eagerness) else None,
             interval_ms=assert_given(self._settings.updates_interval_ms),
             window_ms=window_ms if is_given(window_ms) else None,
+            decision_audio=decision_audio if is_given(decision_audio) else None,
             reset_each_turn=assert_given(self._settings.reset_each_turn),
             interruption_ms=interruption_ms if is_given(interruption_ms) and interruption_ms is not None else None,
             # Pipecat's own `language` setting, as the two-letter code the API takes.
@@ -367,7 +380,7 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
             )
             delta.messages = NOT_GIVEN
         changed = await super()._update_settings(delta)
-        session_fields = LIVE_SETTINGS | {"eagerness", "window_ms", "updates_interval_ms", "reset_each_turn", "interruption_ms", "language"}
+        session_fields = LIVE_SETTINGS | {"eagerness", "window_ms", "decision_audio", "updates_interval_ms", "reset_each_turn", "interruption_ms", "language"}
         touched = changed.keys() & session_fields
         if not (self._connection and touched):
             return changed

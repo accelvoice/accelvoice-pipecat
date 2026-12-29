@@ -132,7 +132,7 @@ never come.
   about how they said it.
 - `api_key` — read from `ACCELVOICE_API_KEY` when None.
 
-`AccelvoiceSTTService.Settings(questions, messages=[], eagerness=None, window_ms=None, updates_interval_ms=250, reset_each_turn=True, interruption_ms=None)` —
+`AccelvoiceSTTService.Settings(questions, messages=[], eagerness=None, window_ms=None, decision_audio=None, updates_interval_ms=250, reset_each_turn=True, interruption_ms=None)` —
 runtime-updatable with an `STTUpdateSettingsFrame`. `questions` and
 `messages` change on the open session, at most once a second, with changes
 made inside that second sent together; any other setting opens a new
@@ -147,6 +147,10 @@ considers: 2,000 to 60,000; left unset, the API's 30 s stands. The window
 slides as audio arrives.
 `updates_interval_ms` is how often a decision reading is reported: 250 to
 1000, 250 by default, the most often there is.
+`decision_audio` is which audio the questions are read on: `"speech"`, the
+API's default, reads them only while someone is speaking; `"all"` reads them
+on all of the audio, including music and other sounds between speech. Set it
+to `"all"` to decide anything about music.
 `reset_each_turn` starts each turn's decision readings with no memory of the
 audio before it; set it to False and a reading looks back across turns, so an
 answer given in one turn can still be read in the next.
