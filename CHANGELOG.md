@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 - A session the API ends is retried only when the API marks the error
   `retryable`, and no sooner than its `Retry-After`. A `concurrency_limit` is
