@@ -140,7 +140,7 @@ session once the caller stops speaking.
 `messages` is the conversation the questions are read against: a short
 answer such as "yes" means something only next to what it answers. It is the
 last six turns at most, as `{"role": "user" | "assistant", "content": str}`,
-and each value replaces the last. Nothing of the conversation is sent unless
+and each value replaces the last; the API refuses more, with its own error. Nothing of the conversation is sent unless
 you send it.
 `window_ms` is how much of the most recent audio each decision reading
 considers: 2,000 to 60,000; left unset, the API's 30 s stands. The window
@@ -177,9 +177,9 @@ from the `BotStartedSpeakingFrame` / `BotStoppedSpeakingFrame` the output
 transport already emits, because that is what the API's interruption logic
 reads. When the API ends a session it says why, and the reason decides what
 follows. A session that ran out of time or heard nothing for too long is
-replaced at once, with no error: the call outlives it. One that hit a passing
-fault, or a connection that dropped, is reopened once the caller stops
-speaking, after a backoff. A refusal that will repeat — a spent quota, a key
+replaced at once, with no error: the call outlives it. One the API marks
+`retryable`, or a connection that dropped, is reopened once the caller stops
+speaking, after a backoff, and no sooner than the API's `Retry-After`. A refusal that will repeat — a spent quota, a key
 or account refused — and a session that will not stay up are reported as
 permanent failures, so a `ServiceSwitcher` can move off it.
 

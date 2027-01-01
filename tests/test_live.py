@@ -52,9 +52,10 @@ class SessionTest(unittest.TestCase):
     def test_nothing_of_the_conversation_is_sent_unless_given(self):
         self.assertNotIn("messages", service()._session()["decisions"])
 
-    def test_more_than_six_messages_are_refused_at_construction(self):
-        with self.assertRaises(ValueError):
-            service(settings=AccelvoiceSTTService.Settings(messages=TURNS))
+    def test_the_api_not_the_plugin_limits_the_messages(self):
+        """The API refuses more than it reads, with its own error; a second copy of the limit here would drift."""
+        stt = service(settings=AccelvoiceSTTService.Settings(messages=TURNS))
+        self.assertEqual(stt._session()["decisions"]["messages"], TURNS)
 
 
 class InPlaceTest(unittest.IsolatedAsyncioTestCase):
@@ -66,12 +67,21 @@ class InPlaceTest(unittest.IsolatedAsyncioTestCase):
 
         sent = self.sent
 
+        self.failing = False
+        test = self
+
         class Connection:
+            closed = False
+
             async def update_session(self, session):
+                if test.failing:
+                    raise RuntimeError("refused")
                 sent.append(session)
                 await asyncio.sleep(0.05)  # the SDK's pacing, shortened
 
         self.stt._connection = Connection()
+        # The open session was opened with the service's questions.
+        self.stt._open_has_decisions = True
         self.task = asyncio.ensure_future(self.stt._update_decisions(self.stt._connection))
         self.addAsyncCleanup(self.stop)
 
@@ -120,12 +130,34 @@ class InPlaceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.reconnects, [1])
         self.assertNotIn("decisions", self.stt._session())
 
-    async def test_more_than_six_messages_are_reported_and_not_sent(self):
-        await self.update(messages=TURNS)
+    async def test_questions_for_a_session_opened_without_any_open_a_new_session(self):
+        """In place, the API would take its own defaults for every other decision setting."""
+        self.stt._open_has_decisions = False
+        await self.update(questions=MOVED, window_ms=10000)
         await asyncio.sleep(0.01)
-        self.assertEqual(len(self.errors), 1)
+        self.assertEqual(self.reconnects, [1])
         self.assertEqual(self.sent, [])
-        self.assertEqual(self.stt._settings.messages, [])
+        self.assertEqual(self.stt._session()["decisions"]["window_ms"], 10000)
+        self.stt._open_has_decisions = False
+        self.reconnects.clear()
+        await self.update(questions=QUESTIONS)
+        await asyncio.sleep(0.01)
+        self.assertEqual(self.reconnects, [1])
+        self.assertEqual(self.sent, [])
+
+    async def test_an_update_the_open_session_refuses_is_reported(self):
+        self.failing = True
+        await self.update(questions=MOVED)
+        await asyncio.sleep(0.01)
+        self.assertEqual(self.errors, ["could not update the decisions: refused"])
+
+    async def test_an_update_lost_with_the_session_is_carried_to_the_next(self):
+        self.failing = True
+        self.stt._connection.closed = True
+        await self.update(questions=MOVED)
+        await asyncio.sleep(0.01)
+        self.assertEqual(self.errors, [])
+        self.assertEqual(self.stt._changed, {"questions"})
 
 
 class EagerEndOfTurnTest(unittest.IsolatedAsyncioTestCase):
@@ -179,3 +211,26 @@ class EagerEndOfTurnTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QuietCallTest(unittest.IsolatedAsyncioTestCase):
+    async def test_minutes_of_silence_are_not_a_dropped_stream(self):
+        """The SDK's own wait is two minutes; a call can be quiet for longer."""
+        stt = service()
+        asked = {}
+
+        class Connection:
+            def events(self, *, timeout_s=120.0):
+                asked["timeout_s"] = timeout_s
+                return self
+
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                raise StopAsyncIteration
+
+        stt._connection = Connection()
+        stt._closing = True  # the stream closing is ours, so nothing reconnects
+        await stt._receive()
+        self.assertGreaterEqual(asked["timeout_s"], 3600)

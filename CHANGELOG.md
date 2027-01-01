@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- A session the API ends is retried only when the API marks the error
+  `retryable`, and no sooner than its `Retry-After`. A `concurrency_limit` is
+  no longer retried: it is reported as permanent at once.
+- Questions given to a session that was opened without any now open a new
+  session, so the other decision settings (`window_ms`,
+  `updates_interval_ms`, `decision_audio`, `reset_each_turn`) are sent with
+  them instead of falling back to the API's defaults.
+- A quiet call no longer reads as a dropped stream after two minutes of
+  silence.
+- A questions or messages update the open session refuses is reported as an
+  error instead of a log warning. One lost because the session closed is
+  sent with the session that replaces it.
+- A commitment naming a tool that `EarlyContext` does not have is reported as
+  an error instead of a log warning.
+- The plugin no longer checks the six-message limit itself: the API refuses
+  more messages than it reads, with its own error. A construction with more
+  than six no longer raises `ValueError`.
+
 ## 1.4.0
 
 - `decision_audio` on `AccelvoiceSTTService.Settings`: which audio the

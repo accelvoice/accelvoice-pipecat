@@ -146,7 +146,9 @@ class EarlyContext(FrameProcessor):
         if existing and existing.args == args:
             return
         if name not in self._tools:
-            logger.warning(f"{self}: a commitment named a tool this pipeline does not have: {name}")
+            # A commitment the pipeline cannot act on is a wiring mistake, and
+            # a warning in a log is where it would hide for good.
+            await self.push_error(f"a commitment named a tool this pipeline does not have: {name}")
             return
         if existing and existing.task and not existing.task.done():
             # A flip discards work, which is the whole reason only read-only

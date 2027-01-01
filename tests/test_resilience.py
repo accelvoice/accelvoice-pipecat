@@ -145,8 +145,8 @@ class SessionEndedTest(unittest.IsolatedAsyncioTestCase):
         self.stt.push_error = push_error
         self.stt._request_reconnect = request
 
-    def ended(self, code: str, close_code: int) -> APIError:
-        return APIError({"code": code, "message": "ended"}, close_code=close_code)
+    def ended(self, code: str, close_code: int, **said) -> APIError:
+        return APIError({"code": code, "message": "ended", **said}, close_code=close_code)
 
     async def test_a_session_that_ran_its_course_is_replaced_without_an_error(self):
         for code in ("input_idle_timeout", "session_duration_exceeded"):
@@ -159,10 +159,29 @@ class SessionEndedTest(unittest.IsolatedAsyncioTestCase):
         await self.stt._on_event({"type": "error", "error": {"code": "input_idle_timeout", "message": "idle"}})
         self.assertEqual(self.errors, [])
 
-    async def test_a_passing_fault_is_retried(self):
-        await self.stt._handle_session_ended(self.ended("lease_expired", 4403))
+    async def test_a_fault_the_api_marks_retryable_is_retried(self):
+        await self.stt._handle_session_ended(self.ended("lease_expired", 4403, retryable=True))
         self.assertEqual(len(self.asked), 1)
         self.assertEqual(self.errors, [])
+
+    async def test_the_retry_waits_at_least_as_long_as_the_api_asks(self):
+        slept = []
+
+        async def sleep(seconds):
+            slept.append(seconds)
+
+        with unittest.mock.patch("pipecat_accelvoice.stt.asyncio.sleep", sleep):
+            ended = APIError({"code": "lease_expired", "message": "ended", "retryable": True},
+                             close_code=4403, retry_after=5.0)
+            await self.stt._handle_session_ended(ended)
+        self.assertEqual(slept, [5.0])
+        self.assertEqual(len(self.asked), 1)
+
+    async def test_a_fault_the_api_marks_not_retryable_is_permanent_at_once(self):
+        """The server's flag decides, whatever the code's name suggests."""
+        await self.stt._handle_session_ended(self.ended("concurrency_limit", 4429, retryable=False))
+        self.assertEqual(self.asked, [])
+        self.assertTrue(self.errors[-1]["force_treat_as_permanent"])
 
     async def test_a_refusal_that_will_repeat_is_permanent_at_once(self):
         """4403 also closes a lapsed lease; the code, not the close code, says which."""

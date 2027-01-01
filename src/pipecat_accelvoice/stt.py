@@ -60,29 +60,17 @@ from .frames import DecisionReadingFrame
 # How long a pipeline that is ending waits for the session's receipt.
 RECEIPT_WAIT_S = 2.0
 
-# Why the API ended a session, by the error code it gave, and what a call that
-# is still going does about it. The code decides, not the close code: 4403
-# closes both a lapsed lease, which a new session fixes, and a suspended
-# account, which nothing here fixes.
-#
-# A session that ran out of time or heard nothing for too long is a session's
-# natural end (the SDK's SESSION_ENDED_CODES). The call is not over, so a new
-# one is opened at once, and nobody is told an error happened.
-# Something a later session may not hit: a new one is opened after a backoff,
-# and enough of these in a row give up.
-TRANSIENT = frozenset({"service_unavailable", "lease_expired", "capacity_exceeded", "concurrency_limit", "rate_limit"})
-# Anything else the API closed a session with — a quota spent, a key or
-# account refused — fails the same way on every attempt, so it is reported as
-# permanent at once rather than after the backoff has tried it N times.
-
 # The rate the model listens at. Audio the API takes at another rate is
 # resampled to it on the server, so audio at none of the API's rates is sent
 # at this one rather than resampled twice.
 MODEL_RATE = 16000
-# The API reads at most six messages of the conversation.
-MAX_MESSAGES = 6
 # What an open session takes in place. Anything else is fixed when it opens.
 LIVE_SETTINGS = frozenset({"questions", "messages"})
+# How long the event stream may stay quiet before it counts as dropped. A call
+# can be silent for minutes while the session is healthy, and a socket that
+# really goes away ends the stream on its own, so this only bounds the
+# pathological case.
+EVENT_WAIT_S = 24 * 3600.0
 
 
 @dataclass
@@ -259,7 +247,6 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
         if settings is not None:
             default_settings.apply_update(settings)
         self._refuse_passthrough(default_settings.extra)
-        _check_messages(assert_given(default_settings.messages))
         super().__init__(settings=default_settings, enable_eager_end_of_turn=enable_eager_end_of_turn, **kwargs)
 
         self._api_key = api_key
@@ -274,6 +261,11 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
         self._update_task: asyncio.Task | None = None
         self._decisions_changed = asyncio.Event()
         self._changed: set[str] = set()
+        # Whether the open session was opened with questions. One opened
+        # without them has no decisions to change in place: adding questions
+        # to it opens a new session, so that every decision setting is sent
+        # rather than left to the API's defaults.
+        self._open_has_decisions = False
         # Whether this service closed the socket, so the receive loop can tell
         # a teardown from a session that went away under it.
         self._closing = False
@@ -374,24 +366,20 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
             await self.push_error(
                 f"`extra` is not forwarded to the session, so {sorted(delta.extra)} was ignored."
             )
-        if is_given(delta.messages) and len(delta.messages) > MAX_MESSAGES:
-            await self.push_error(
-                f"at most {MAX_MESSAGES} messages; {len(delta.messages)} were given and none was sent"
-            )
-            delta.messages = NOT_GIVEN
         changed = await super()._update_settings(delta)
         session_fields = LIVE_SETTINGS | {"eagerness", "window_ms", "decision_audio", "updates_interval_ms", "reset_each_turn", "interruption_ms", "language"}
         touched = changed.keys() & session_fields
         if not (self._connection and touched):
             return changed
-        if touched <= LIVE_SETTINGS and self._settings.questions:
+        if touched <= LIVE_SETTINGS and self._open_has_decisions and self._settings.questions:
             self._changed |= touched
             self._decisions_changed.set()
         else:
             # Anything but the decisions is fixed once audio has started, and
-            # a session without questions has no decisions to change, so these
-            # mean a new session. The base class opens it once the caller
-            # stops speaking.
+            # a session opened without questions has no decisions to change:
+            # giving it some in place would leave every other decision setting
+            # at the API's defaults. So these mean a new session, which the
+            # base class opens once the caller stops speaking.
             await self._request_reconnect()
         return changed
 
@@ -423,6 +411,7 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
         # life and closes it in _disconnect, so there is no block for it to
         # live inside.
         self._connection = await self._client.connect_realtime(session=self._session())
+        self._open_has_decisions = bool(self._settings.questions)
         self._connected_at = time.monotonic()
         logger.debug(f"{self}: connected, session {self._connection.session_id}")
         self._receive_task = self.create_task(self._receive(), f"{self}::receive")
@@ -449,8 +438,14 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
                 decisions["messages"] = self._settings.messages
             try:
                 await connection.update_session({"decisions": decisions})
-            except Exception as failed:  # noqa: BLE001 - the receive loop reports the session itself
-                logger.warning(f"{self}: could not update the decisions: {failed}")
+            except Exception as failed:  # noqa: BLE001 - reported below, or carried to the next session
+                if connection.closed:
+                    # The session is gone and the receive loop is replacing
+                    # it. The new one opens with the settings as they stand,
+                    # this change included.
+                    self._changed |= changed
+                    return
+                await self.push_error(f"could not update the decisions: {failed}", exception=failed)
 
     async def _finish_session(self):
         """Ask for the session's receipt and read it before the socket closes.
@@ -509,21 +504,37 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
         await self._connect()
 
     async def _handle_session_ended(self, ended: APIError):
-        """The API ended the session and said why: act on the reason it gave."""
+        """The API ended the session and said why: act on the reason it gave.
+
+        The error decides, not the close code: 4403 closes both a lapsed
+        lease, which a new session fixes, and a suspended account, which
+        nothing here fixes.
+
+        - A session that ran out of time or heard nothing for too long ended
+          the way sessions end (``session_ended``). The call is not over, so a
+          new one opens at once and nobody is told an error happened.
+        - One the API marks ``retryable`` may not recur: a new one opens after
+          a backoff, no sooner than the API's ``retry_after``, and enough of
+          these in a row give up.
+        - Anything else, such as a spent quota or a refused key, fails the
+          same way on every attempt, so it is reported as permanent at once.
+        """
         if self._closing:
             return
         if ended.session_ended:
             self._receive_task = None
             logger.info(f"{self}: the session ended ({ended.code}); opening a new one")
             await self._request_reconnect()
-        elif ended.code in TRANSIENT:
-            await self._handle_stream_ended(str(ended), ended)
+        elif ended.retryable:
+            await self._handle_stream_ended(str(ended), ended, retry_after=ended.retry_after)
         else:
             self._receive_task = None
             logger.error(f"{self}: the API ended the session: {ended}")
             await self.push_error(error_msg=str(ended), exception=ended, force_treat_as_permanent=True)
 
-    async def _handle_stream_ended(self, reason: str, exception: Exception | None = None):
+    async def _handle_stream_ended(
+        self, reason: str, exception: Exception | None = None, *, retry_after: float | None = None
+    ):
         """The event stream ended on its own: reconnect, unless we closed it.
 
         Giving up is its own outcome. A session that fails to stay up several
@@ -550,7 +561,7 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
                 force_treat_as_permanent=True,
             )
             return
-        delay = exponential_backoff_time(self._failures.count)
+        delay = max(exponential_backoff_time(self._failures.count), retry_after or 0)
         if delay:
             await asyncio.sleep(delay)
         # Deferred until the caller stops speaking, since a reconnect in the
@@ -632,7 +643,7 @@ class AccelvoiceSTTService(EagerEndOfTurnSTTServiceMixin, STTService):
 
     async def _receive(self):
         try:
-            async for event in self._connection.events():
+            async for event in self._connection.events(timeout_s=EVENT_WAIT_S):
                 await self._on_event(event)
         except APIError as ended:
             await self._handle_session_ended(ended)
@@ -784,8 +795,3 @@ def _language(event: dict) -> Language | None:
 def _is_whole(interim: str) -> bool:
     """An interim that stops mid-word ends in a hyphen, and no reply should start on half a word."""
     return bool(interim.strip()) and not interim.rstrip().endswith("-")
-
-
-def _check_messages(messages: list[dict[str, str]]) -> None:
-    if len(messages) > MAX_MESSAGES:
-        raise ValueError(f"at most {MAX_MESSAGES} messages; pass the conversation's last {MAX_MESSAGES}")
